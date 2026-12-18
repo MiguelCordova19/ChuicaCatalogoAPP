@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Solo se comparte la carpeta de PDFs generados en la caché de la app. -->
+    <cache-path
+        name="catalogo_pdf"
+        path="pdf/" />
+</paths>

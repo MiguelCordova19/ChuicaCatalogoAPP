@@ -56,7 +56,7 @@ fun FloatingBottomBar(
         Surface(
             shape = RoundedCornerShape(30.dp),
             color = Color.White,
-            shadowElevation = 16.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .widthIn(max = 680.dp)
                 .fillMaxWidth(),

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,22 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Adjust
-import androidx.compose.material.icons.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.BubbleChart
-import androidx.compose.material.icons.rounded.Cake
-import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Cookie
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Icecream
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Redeem
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,13 +33,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.chuica.catalogo.data.model.Brand
 import com.chuica.catalogo.data.model.Category
+import com.chuica.catalogo.ui.icons.ChuicaIcons
 import com.chuica.catalogo.ui.theme.BrilliantBlue
 import com.chuica.catalogo.ui.theme.BlueSoft
 import com.chuica.catalogo.ui.theme.CardBorder
@@ -67,15 +57,15 @@ import java.util.Locale
 fun formatPrice(value: Double): String = "S/ " + String.format(Locale.US, "%.2f", value)
 
 fun categoryIcon(categoryId: String): ImageVector = when (categoryId) {
-    "c-chocolates" -> Icons.Rounded.Cake
-    "c-gomitas" -> Icons.Rounded.BubbleChart
-    "c-paletas" -> Icons.Rounded.Icecream
-    "c-caramelos" -> Icons.Rounded.Redeem
-    "c-chicles" -> Icons.Rounded.Adjust
-    "c-galletas" -> Icons.Rounded.Cookie
-    "c-tipicos" -> Icons.Rounded.Star
-    "c-malvaviscos" -> Icons.Rounded.Cloud
-    else -> Icons.Rounded.Category
+    "c-chocolates" -> ChuicaIcons.Cake
+    "c-gomitas" -> ChuicaIcons.BubbleChart
+    "c-paletas" -> ChuicaIcons.Icecream
+    "c-caramelos" -> ChuicaIcons.Redeem
+    "c-chicles" -> ChuicaIcons.Adjust
+    "c-galletas" -> ChuicaIcons.Cookie
+    "c-tipicos" -> ChuicaIcons.Star
+    "c-malvaviscos" -> ChuicaIcons.Cloud
+    else -> ChuicaIcons.Category
 }
 
 @Composable
@@ -129,7 +119,7 @@ fun SectionHeader(
                 )
                 Spacer(Modifier.width(2.dp))
                 Icon(
-                    imageVector = Icons.Rounded.ArrowForward,
+                    imageVector = ChuicaIcons.ArrowForward,
                     contentDescription = null,
                     tint = TextMuted,
                     modifier = Modifier.size(16.dp),
@@ -209,14 +199,123 @@ fun BrandLogoBadge(
             .border(1.dp, CardBorder, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = brand.initials,
-            fontFamily = PlusJakarta,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = (size.value * 0.34f).sp,
-            color = Color(brand.color),
-            maxLines = 1,
+        val logoUrl = brand.logoUrl
+        if (!logoUrl.isNullOrBlank()) {
+            // El logo real se carga desde Supabase Storage y Coil lo cachea.
+            AsyncImage(
+                model = logoUrl,
+                contentDescription = brand.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(size * 0.14f),
+            )
+        } else {
+            Text(
+                text = brand.initials,
+                fontFamily = PlusJakarta,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = (size.value * 0.34f).sp,
+                color = Color(brand.color),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Indicador de carga centrado con un mensaje opcional. */
+@Composable
+fun LoadingState(
+    modifier: Modifier = Modifier,
+    message: String = "Cargando catálogo...",
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator(
+            color = SunsetOrange,
+            strokeWidth = 3.dp,
+            modifier = Modifier.size(34.dp),
         )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextMuted,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Estado de error con botón para volver a intentar la carga. */
+@Composable
+fun ErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String = "No se pudo cargar el catálogo",
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(BlueSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ChuicaIcons.CloudOff,
+                contentDescription = null,
+                tint = BrilliantBlue,
+                modifier = Modifier.size(34.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = OilerNavy,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextMuted,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(SunsetOrange)
+                .clickable(onClick = onRetry)
+                .padding(horizontal = 20.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = ChuicaIcons.Refresh,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = "Reintentar",
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+            )
+        }
     }
 }
 
@@ -236,7 +335,7 @@ fun FavoriteHeart(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            imageVector = if (isFavorite) ChuicaIcons.Favorite else ChuicaIcons.FavoriteBorder,
             contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
             tint = if (isFavorite) SunsetOrange else TextSoft,
             modifier = Modifier.size(containerSize * 0.55f),
@@ -261,7 +360,7 @@ fun SearchLauncher(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Rounded.Search,
+            imageVector = ChuicaIcons.Search,
             contentDescription = null,
             tint = TextSoft,
             modifier = Modifier.size(20.dp),
@@ -283,7 +382,7 @@ fun SearchLauncher(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.Tune,
+                imageVector = ChuicaIcons.Tune,
                 contentDescription = "Filtros",
                 tint = Color.White,
                 modifier = Modifier.size(19.dp),
@@ -348,7 +447,7 @@ fun FilterMenuChip(
             )
             Spacer(Modifier.width(4.dp))
             Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
+                imageVector = ChuicaIcons.KeyboardArrowDown,
                 contentDescription = null,
                 tint = if (active) BrilliantBlue else TextMuted,
                 modifier = Modifier.size(18.dp),

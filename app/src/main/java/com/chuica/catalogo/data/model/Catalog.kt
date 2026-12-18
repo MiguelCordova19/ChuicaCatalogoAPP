@@ -18,6 +18,7 @@ data class Brand(
     val name: String,
     val initials: String,
     val color: Long,
+    val logoUrl: String? = null,
 )
 
 enum class ProductBadge(val label: String) {
@@ -36,7 +37,13 @@ data class Product(
     val brandId: String,
     val inStock: Boolean = true,
     val badge: ProductBadge? = null,
-)
+    /** Fotos del dulce en orden. La primera es la portada de las tarjetas. */
+    val imageUrls: List<String> = emptyList(),
+    /** Orden definido en el dashboard (se conserva por compatibilidad; el catálogo se ordena por nombre). */
+    val sortOrder: Int = 0,
+) {
+    val coverImageUrl: String? get() = imageUrls.firstOrNull()
+}
 
 data class CatalogBanner(
     val id: String,
@@ -48,11 +55,19 @@ data class CatalogBanner(
 )
 
 enum class ProductSort(val label: String) {
-    RECOMMENDED("Recomendados"),
+    /** Orden predeterminado: por nombre A-Z. */
+    RECOMMENDED("Nombre A-Z"),
+
+    /** Alias heredado de A-Z (se conserva para filtros guardados). */
     NAME("Nombre A-Z"),
     PRICE_LOW("Menor precio"),
     PRICE_HIGH("Mayor precio"),
-    BRAND("Marca A-Z"),
+    BRAND("Marca A-Z");
+
+    companion object {
+        /** Opciones que se muestran en el menú de orden. */
+        val menuEntries: List<ProductSort> = listOf(RECOMMENDED, PRICE_LOW, PRICE_HIGH, BRAND)
+    }
 }
 
 data class ProductFilter(
@@ -62,4 +77,6 @@ data class ProductFilter(
     val brandId: String? = null,
     val onlyFavorites: Boolean = false,
     val sort: ProductSort = ProductSort.RECOMMENDED,
+    /** Si no es null, limita los resultados a estos IDs (se usa para favoritos). */
+    val onlyIds: Set<String>? = null,
 )

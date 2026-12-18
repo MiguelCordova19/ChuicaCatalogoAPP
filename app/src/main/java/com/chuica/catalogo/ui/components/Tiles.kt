@@ -35,9 +35,9 @@ import com.chuica.catalogo.ui.theme.TextMuted
 @Composable
 fun CategoryTile(
     category: Category,
-    productCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    productCount: Int? = null,
 ) {
     Column(
         modifier = modifier
@@ -70,8 +70,10 @@ fun CategoryTile(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(2.dp))
-        CountLabel(productCount)
+        if (productCount != null) {
+            Spacer(Modifier.height(2.dp))
+            CountLabel(productCount)
+        }
     }
 }
 
@@ -79,9 +81,9 @@ fun CategoryTile(
 fun CandyTypeCard(
     type: CandyType,
     category: Category,
-    count: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    count: Int? = null,
 ) {
     Card(
         modifier = modifier
@@ -122,7 +124,7 @@ fun CandyTypeCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${category.name} · $count",
+                    text = if (count != null) "${category.name} · $count" else category.name,
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                     maxLines = 1,
@@ -136,9 +138,9 @@ fun CandyTypeCard(
 @Composable
 fun BrandCard(
     brand: Brand,
-    count: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    count: Int? = null,
 ) {
     Card(
         modifier = modifier
@@ -164,8 +166,10 @@ fun BrandCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
-            CountLabel(count)
+            if (count != null) {
+                Spacer(Modifier.height(2.dp))
+                CountLabel(count)
+            }
         }
     }
 }
@@ -173,9 +177,9 @@ fun BrandCard(
 @Composable
 fun BrandRowCard(
     brand: Brand,
-    count: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    count: Int? = null,
 ) {
     Card(
         modifier = modifier
@@ -204,7 +208,7 @@ fun BrandRowCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "$count productos",
+                    text = if (count != null) "$count productos" else "Ver productos",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                     maxLines = 1,

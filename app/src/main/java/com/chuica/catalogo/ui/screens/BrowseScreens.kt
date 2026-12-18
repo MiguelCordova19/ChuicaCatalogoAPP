@@ -11,8 +11,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -21,10 +19,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.chuica.catalogo.data.sample.SampleCatalog
+import com.chuica.catalogo.data.repository.CatalogMeta
 import com.chuica.catalogo.ui.components.BrandCard
 import com.chuica.catalogo.ui.components.CandyTypeCard
 import com.chuica.catalogo.ui.components.CategoryTile
+import com.chuica.catalogo.ui.icons.ChuicaIcons
 import com.chuica.catalogo.ui.theme.OilerNavy
 import com.chuica.catalogo.ui.theme.TextMuted
 
@@ -39,7 +38,7 @@ private fun BrowseHeader(
         if (canGoBack) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
+                    imageVector = ChuicaIcons.ArrowBack,
                     contentDescription = "Volver",
                     tint = OilerNavy,
                 )
@@ -63,6 +62,7 @@ private fun BrowseHeader(
 
 @Composable
 fun CategoriesScreen(
+    meta: CatalogMeta,
     onOpenCategory: (String) -> Unit,
     canGoBack: Boolean,
     onBack: () -> Unit,
@@ -75,7 +75,7 @@ fun CategoriesScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             BrowseHeader(
                 title = "Categorías",
                 subtitle = "Explora el catálogo por tipo de producto",
@@ -83,11 +83,11 @@ fun CategoriesScreen(
                 onBack = onBack,
             )
         }
-        items(SampleCatalog.categories, key = { it.id }) { category ->
+        items(meta.categories, key = { it.id }, contentType = { "category" }) { category ->
             CategoryTile(
                 category = category,
-                productCount = SampleCatalog.productCount(category.id),
                 onClick = { onOpenCategory(category.id) },
+                productCount = meta.productCount(category.id),
             )
         }
     }
@@ -95,6 +95,7 @@ fun CategoriesScreen(
 
 @Composable
 fun CandyTypesScreen(
+    meta: CatalogMeta,
     onOpenType: (String) -> Unit,
     canGoBack: Boolean,
     onBack: () -> Unit,
@@ -107,7 +108,7 @@ fun CandyTypesScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             BrowseHeader(
                 title = "Tipos de dulce",
                 subtitle = "Chocolates, gomitas, paletas y más",
@@ -115,14 +116,14 @@ fun CandyTypesScreen(
                 onBack = onBack,
             )
         }
-        items(SampleCatalog.types, key = { it.id }) { type ->
-            val category = SampleCatalog.category(type.categoryId)
+        items(meta.types, key = { it.id }, contentType = { "type" }) { type ->
+            val category = meta.category(type.categoryId)
             if (category != null) {
                 CandyTypeCard(
                     type = type,
                     category = category,
-                    count = SampleCatalog.productCountByType(type.id),
                     onClick = { onOpenType(type.id) },
+                    count = meta.productCountByType(type.id),
                 )
             }
         }
@@ -131,6 +132,7 @@ fun CandyTypesScreen(
 
 @Composable
 fun BrandsScreen(
+    meta: CatalogMeta,
     onOpenBrand: (String) -> Unit,
     canGoBack: Boolean,
     onBack: () -> Unit,
@@ -143,7 +145,7 @@ fun BrandsScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             BrowseHeader(
                 title = "Marcas",
                 subtitle = "Encuentra tus marcas favoritas",
@@ -151,11 +153,11 @@ fun BrandsScreen(
                 onBack = onBack,
             )
         }
-        items(SampleCatalog.brands, key = { it.id }) { brand ->
+        items(meta.brands, key = { it.id }, contentType = { "brand" }) { brand ->
             BrandCard(
                 brand = brand,
-                count = SampleCatalog.productCountByBrand(brand.id),
                 onClick = { onOpenBrand(brand.id) },
+                count = meta.productCountByBrand(brand.id),
             )
         }
     }

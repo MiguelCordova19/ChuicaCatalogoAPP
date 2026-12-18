@@ -7,34 +7,53 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.chuica.catalogo.data.AppContainer
 import com.chuica.catalogo.data.favorites.FavoritesStore
+import com.chuica.catalogo.data.model.Product
 import com.chuica.catalogo.data.model.ProductFilter
 import com.chuica.catalogo.ui.components.BottomBarItem
+import com.chuica.catalogo.ui.components.ErrorState
 import com.chuica.catalogo.ui.components.FloatingBottomBar
+import com.chuica.catalogo.ui.components.LoadingState
+import com.chuica.catalogo.ui.icons.ChuicaIcons
 import com.chuica.catalogo.ui.screens.BrandsScreen
 import com.chuica.catalogo.ui.screens.CandyTypesScreen
 import com.chuica.catalogo.ui.screens.CategoriesScreen
 import com.chuica.catalogo.ui.screens.FavoritesScreen
 import com.chuica.catalogo.ui.screens.HomeScreen
-import com.chuica.catalogo.ui.screens.ProductDetailDialog
+import com.chuica.catalogo.ui.screens.PdfCatalogScreen
+import com.chuica.catalogo.ui.screens.ProductDetailScreen
+import com.chuica.catalogo.ui.screens.ProductFilterRequest
 import com.chuica.catalogo.ui.screens.ProductsScreen
 import com.chuica.catalogo.ui.screens.UpdatesScreen
+import com.chuica.catalogo.ui.state.CatalogViewModel
+import com.chuica.catalogo.ui.state.UiLoad
+import com.chuica.catalogo.ui.state.catalogViewModelFactory
 import com.chuica.catalogo.ui.theme.AppBackground
+import kotlinx.coroutines.delay
+
+/** Cada cuánto se sincroniza el catálogo mientras la app está visible. */
+private const val AUTO_REFRESH_INTERVAL_MS = 30_000L
 
 sealed interface Destination {
     data object Home : Destination
@@ -43,6 +62,7 @@ sealed interface Destination {
     data object Types : Destination
     data object Brands : Destination
     data object Favorites : Destination
+    data object Pdf : Destination
     data object Updates : Destination
 }
 
@@ -52,22 +72,50 @@ private data class BottomSection(
 )
 
 private val bottomSections = listOf(
-    BottomSection(Destination.Home, BottomBarItem("Inicio", Icons.Rounded.Home)),
-    BottomSection(Destination.Products, BottomBarItem("Productos", Icons.Rounded.Storefront)),
-    BottomSection(Destination.Favorites, BottomBarItem("Favoritos", Icons.Rounded.Favorite)),
-    BottomSection(Destination.Updates, BottomBarItem("Sync", Icons.Rounded.Sync)),
+    BottomSection(Destination.Home, BottomBarItem("Inicio", ChuicaIcons.Home)),
+    BottomSection(Destination.Products, BottomBarItem("Productos", ChuicaIcons.Storefront)),
+    BottomSection(Destination.Favorites, BottomBarItem("Favoritos", ChuicaIcons.Favorite)),
+    BottomSection(Destination.Pdf, BottomBarItem("PDF", ChuicaIcons.PictureAsPdf)),
+    BottomSection(Destination.Updates, BottomBarItem("Sync", ChuicaIcons.Sync)),
 )
 
 @Composable
-fun ChuicaApp() {
+fun ChuicaApp(container: AppContainer) {
     val context = LocalContext.current
+    // Los favoritos se leen dentro de cada tarjeta, no aquí en la raíz: así
+    // marcar un corazón no vuelve a componer toda la app.
     val favorites = remember { FavoritesStore(context) }
-    val favoriteIds by favorites.ids
+    val repository = container.catalogRepository
+
+    // Categorías, tipos y marcas se cargan una sola vez desde Supabase.
+    val catalogViewModel: CatalogViewModel =
+        viewModel(factory = catalogViewModelFactory(repository, container.realtime))
+    val metaState by catalogViewModel.state.collectAsStateWithLifecycle()
+    val catalogRefreshing by catalogViewModel.refreshing.collectAsStateWithLifecycle()
+    val dataVersion by catalogViewModel.dataVersion.collectAsStateWithLifecycle()
+
+    // Recarga automática: al volver a la app y cada 30 segundos mientras está
+    // visible. Las pantallas se actualizan solas cuando cambia dataVersion.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { catalogViewModel.refresh() }
+    LaunchedEffect(lifecycleOwner, catalogViewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(AUTO_REFRESH_INTERVAL_MS)
+                catalogViewModel.refresh()
+            }
+        }
+    }
 
     val backStack = remember { mutableStateListOf<Destination>(Destination.Home) }
-    var filter by remember { mutableStateOf(ProductFilter()) }
+    // Cada petición de abrir Productos lleva un id propio: un id nuevo reinicia
+    // la pantalla con el filtro solicitado; abrir/cerrar el detalle de un
+    // producto no lo cambia y conserva búsqueda, filtros y scroll.
+    var productRequest by remember {
+        mutableStateOf(ProductFilterRequest(0L, ProductFilter()))
+    }
     var lastSyncLabel by rememberSaveable { mutableStateOf("Hoy, 08:12") }
-    var selectedProductId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedProduct by remember { mutableStateOf<Product?>(null) }
 
     val current = backStack.last()
 
@@ -80,122 +128,171 @@ fun ChuicaApp() {
     }
 
     fun openProducts(newFilter: ProductFilter) {
-        filter = newFilter
+        productRequest = ProductFilterRequest(productRequest.id + 1, newFilter)
         if (backStack.last() != Destination.Products) {
             backStack.add(Destination.Products)
         }
     }
 
     fun selectSection(destination: Destination) {
-        if (destination == Destination.Products) filter = ProductFilter()
+        if (destination == Destination.Products) {
+            productRequest = ProductFilterRequest(productRequest.id + 1, ProductFilter())
+        }
         backStack.clear()
         backStack.add(destination)
     }
 
-    fun openProduct(productId: String) {
-        selectedProductId = productId
-    }
+    BackHandler(enabled = backStack.size > 1 && selectedProduct == null) { goBack() }
+    // Con el detalle abierto, el botón Atrás del sistema vuelve a la pantalla anterior.
+    BackHandler(enabled = selectedProduct != null) { selectedProduct = null }
 
-    BackHandler(enabled = backStack.size > 1 && selectedProductId == null) { goBack() }
+    val readyMeta = (metaState as? UiLoad.Ready)?.data
+    val detailProduct = selectedProduct
 
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        containerColor = AppBackground,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            FloatingBottomBar(
-                items = bottomSections.map { it.item },
-                selectedIndex = bottomSections.indexOfFirst { it.destination == current },
-                onSelect = { index -> selectSection(bottomSections[index].destination) },
-            )
-        },
-    ) { innerPadding ->
-        Box(
-            Modifier
+    Box(modifier = Modifier.fillMaxSize()) {
+        // La navegación principal sigue montada debajo del detalle para no
+        // perder scroll, filtros ni páginas ya cargadas al volver.
+        Scaffold(
+            modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (current) {
-                Destination.Home -> HomeScreen(
-                    lastSyncLabel = lastSyncLabel,
-                    favoriteIds = favoriteIds,
-                    onToggleFavorite = favorites::toggle,
-                    onOpenUpdates = { navigateTo(Destination.Updates) },
-                    onOpenProducts = { openProducts(ProductFilter()) },
-                    onOpenCategory = { openProducts(ProductFilter(categoryId = it)) },
-                    onOpenType = { openProducts(ProductFilter(typeId = it)) },
-                    onOpenBrand = { openProducts(ProductFilter(brandId = it)) },
-                    onOpenProduct = { openProduct(it) },
-                    onSeeAllCategories = { navigateTo(Destination.Categories) },
-                    onSeeAllTypes = { navigateTo(Destination.Types) },
-                    onSeeAllBrands = { navigateTo(Destination.Brands) },
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                // Con el detalle abierto, la pantalla de abajo queda tapada:
+                // se oculta también para lectores de pantalla / accesibilidad.
+                .then(
+                    if (detailProduct != null) Modifier.clearAndSetSemantics { }
+                    else Modifier
+                ),
+            containerColor = AppBackground,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                FloatingBottomBar(
+                    items = bottomSections.map { it.item },
+                    selectedIndex = bottomSections.indexOfFirst { it.destination == current },
+                    onSelect = { index -> selectSection(bottomSections[index].destination) },
                 )
+            },
+        ) { innerPadding ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                when (val state = metaState) {
+                    is UiLoad.Loading -> LoadingState(modifier = Modifier.align(Alignment.Center))
 
-                Destination.Products -> ProductsScreen(
-                    filter = filter,
-                    onFilterChange = { filter = it },
-                    favoriteIds = favoriteIds,
-                    onToggleFavorite = favorites::toggle,
-                    onOpenProduct = { openProduct(it) },
-                    canGoBack = backStack.size > 1,
-                    onBack = { goBack() },
-                )
+                    is UiLoad.Error -> ErrorState(
+                        message = state.message,
+                        onRetry = catalogViewModel::retry,
+                        modifier = Modifier.align(Alignment.Center),
+                        title = "No se pudo conectar con el catálogo",
+                    )
 
-                Destination.Categories -> CategoriesScreen(
-                    onOpenCategory = { openProducts(ProductFilter(categoryId = it)) },
-                    canGoBack = backStack.size > 1,
-                    onBack = { goBack() },
-                )
+                    is UiLoad.Ready -> {
+                        val meta = state.data
+                        when (current) {
+                            Destination.Home -> HomeScreen(
+                                lastSyncLabel = lastSyncLabel,
+                                meta = meta,
+                                repository = repository,
+                                favorites = favorites,
+                                dataVersion = dataVersion,
+                                isRefreshing = catalogRefreshing,
+                                onRefresh = catalogViewModel::refresh,
+                                onOpenUpdates = { navigateTo(Destination.Updates) },
+                                onOpenProducts = { openProducts(ProductFilter()) },
+                                onOpenCategory = { openProducts(ProductFilter(categoryId = it)) },
+                                onOpenType = { openProducts(ProductFilter(typeId = it)) },
+                                onOpenBrand = { openProducts(ProductFilter(brandId = it)) },
+                                onOpenProduct = { selectedProduct = it },
+                                onSeeAllCategories = { navigateTo(Destination.Categories) },
+                                onSeeAllTypes = { navigateTo(Destination.Types) },
+                                onSeeAllBrands = { navigateTo(Destination.Brands) },
+                            )
 
-                Destination.Types -> CandyTypesScreen(
-                    onOpenType = { openProducts(ProductFilter(typeId = it)) },
-                    canGoBack = backStack.size > 1,
-                    onBack = { goBack() },
-                )
+                            Destination.Products -> key(productRequest.id) {
+                                ProductsScreen(
+                                    initialFilter = productRequest.filter,
+                                    meta = meta,
+                                    repository = repository,
+                                    favorites = favorites,
+                                    dataVersion = dataVersion,
+                                    isRefreshing = catalogRefreshing,
+                                    onRefresh = catalogViewModel::refresh,
+                                    onOpenProduct = { selectedProduct = it },
+                                    canGoBack = backStack.size > 1,
+                                    onBack = { goBack() },
+                                )
+                            }
 
-                Destination.Brands -> BrandsScreen(
-                    onOpenBrand = { openProducts(ProductFilter(brandId = it)) },
-                    canGoBack = backStack.size > 1,
-                    onBack = { goBack() },
-                )
+                            Destination.Categories -> CategoriesScreen(
+                                meta = meta,
+                                onOpenCategory = { openProducts(ProductFilter(categoryId = it)) },
+                                canGoBack = backStack.size > 1,
+                                onBack = { goBack() },
+                            )
 
-                Destination.Favorites -> FavoritesScreen(
-                    favoriteIds = favoriteIds,
-                    onToggleFavorite = favorites::toggle,
-                    onOpenProduct = { openProduct(it) },
-                    onExplore = { openProducts(ProductFilter()) },
-                )
+                            Destination.Types -> CandyTypesScreen(
+                                meta = meta,
+                                onOpenType = { openProducts(ProductFilter(typeId = it)) },
+                                canGoBack = backStack.size > 1,
+                                onBack = { goBack() },
+                            )
 
-                Destination.Updates -> UpdatesScreen(
-                    lastSyncLabel = lastSyncLabel,
-                    onSynced = { lastSyncLabel = it },
-                    canGoBack = backStack.size > 1,
-                    onBack = { goBack() },
-                )
+                            Destination.Brands -> BrandsScreen(
+                                meta = meta,
+                                onOpenBrand = { openProducts(ProductFilter(brandId = it)) },
+                                canGoBack = backStack.size > 1,
+                                onBack = { goBack() },
+                            )
+
+                            Destination.Favorites -> FavoritesScreen(
+                                meta = meta,
+                                repository = repository,
+                                favorites = favorites,
+                                dataVersion = dataVersion,
+                                isRefreshing = catalogRefreshing,
+                                onRefresh = catalogViewModel::refresh,
+                                onOpenProduct = { selectedProduct = it },
+                                onExplore = { openProducts(ProductFilter()) },
+                            )
+
+                            Destination.Pdf -> PdfCatalogScreen(
+                                meta = meta,
+                                repository = repository,
+                            )
+
+                            Destination.Updates -> UpdatesScreen(
+                                lastSyncLabel = lastSyncLabel,
+                                onSynced = { lastSyncLabel = it },
+                                canGoBack = backStack.size > 1,
+                                onBack = { goBack() },
+                            )
+                        }
+                    }
+                }
             }
         }
-    }
 
-    selectedProductId?.let { productId ->
-        ProductDetailDialog(
-            productId = productId,
-            favoriteIds = favoriteIds,
-            onToggleFavorite = favorites::toggle,
-            onOpenCategory = { categoryId ->
-                selectedProductId = null
-                openProducts(ProductFilter(categoryId = categoryId))
-            },
-            onOpenType = { typeId ->
-                selectedProductId = null
-                openProducts(ProductFilter(typeId = typeId))
-            },
-            onOpenBrand = { brandId ->
-                selectedProductId = null
-                openProducts(ProductFilter(brandId = brandId))
-            },
-            onDismiss = { selectedProductId = null },
-        )
+        // Detalle del producto a pantalla completa, encima de todo (sin barra inferior).
+        if (detailProduct != null && readyMeta != null) {
+            ProductDetailScreen(
+                product = detailProduct,
+                meta = readyMeta,
+                favorites = favorites,
+                onOpenCategory = { categoryId ->
+                    selectedProduct = null
+                    openProducts(ProductFilter(categoryId = categoryId))
+                },
+                onOpenType = { typeId ->
+                    selectedProduct = null
+                    openProducts(ProductFilter(typeId = typeId))
+                },
+                onOpenBrand = { brandId ->
+                    selectedProduct = null
+                    openProducts(ProductFilter(brandId = brandId))
+                },
+                onBack = { selectedProduct = null },
+            )
+        }
     }
 }

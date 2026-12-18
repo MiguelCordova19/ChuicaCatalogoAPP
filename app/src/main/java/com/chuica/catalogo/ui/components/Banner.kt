@@ -17,13 +17,10 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Icecream
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,12 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chuica.catalogo.data.model.CatalogBanner
+import com.chuica.catalogo.ui.icons.ChuicaIcons
 import com.chuica.catalogo.ui.theme.OceanWater
 import com.chuica.catalogo.ui.theme.PlusJakarta
 import com.chuica.catalogo.ui.theme.SunsetOrange
-import kotlinx.coroutines.delay
-
-private const val AUTO_ADVANCE_MS = 5000L
 
 @Composable
 fun BannerCarousel(
@@ -49,18 +44,12 @@ fun BannerCarousel(
 ) {
     if (banners.isEmpty()) return
 
-    // Página inicial lejana para poder avanzar siempre hacia la derecha en bucle.
+    // Página inicial lejana para poder deslizar siempre en bucle.
+    // El avance automático se quitó a propósito: animaba cada 5 segundos sin
+    // parar (incluso con la pantalla quieta), gastando GPU y batería en la
+    // tablet. Ahora el carrusel solo se mueve cuando el usuario desliza.
     val startPage = rememberStartPage(banners.size)
     val pagerState = rememberPagerState(initialPage = startPage) { Int.MAX_VALUE }
-
-    LaunchedEffect(pagerState, banners.size) {
-        while (true) {
-            delay(AUTO_ADVANCE_MS)
-            if (!pagerState.isScrollInProgress) {
-                pagerState.animateScrollToPage(pagerState.currentPage + 1)
-            }
-        }
-    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalPager(
@@ -134,7 +123,7 @@ fun BannerCard(
                 .background(Color.White.copy(alpha = 0.10f))
         )
         Icon(
-            imageVector = Icons.Rounded.Icecream,
+            imageVector = ChuicaIcons.Icecream,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.20f),
             modifier = Modifier

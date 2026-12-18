@@ -1,0 +1,42 @@
+# Baseline profile propio de CHUICA: clases que participan en el arranque
+# (Application -> MainActivity -> ChuicaApp -> Home) y en la carga del catalogo
+# desde Supabase.
+# Formato R8 human-readable; las reglas con comodin se expanden al compilar.
+HSPLcom/chuica/catalogo/ChuicaApplication**->**(**)**
+HSPLcom/chuica/catalogo/MainActivity**->**(**)**
+HSPLcom/chuica/catalogo/data/AppContainer**->**(**)**
+HSPLcom/chuica/catalogo/data/remote/SupabaseRestClient**->**(**)**
+HSPLcom/chuica/catalogo/data/remote/SupabaseRealtimeClient**->**(**)**
+HSPLcom/chuica/catalogo/data/cache/CatalogCache**->**(**)**
+HSPLcom/chuica/catalogo/data/cache/ImagePrefetcher**->**(**)**
+HSPLcom/chuica/catalogo/data/repository/CatalogRepository**->**(**)**
+HSPLcom/chuica/catalogo/data/repository/CatalogMeta**->**(**)**
+HSPLcom/chuica/catalogo/data/repository/ProductPagingSource**->**(**)**
+HSPLcom/chuica/catalogo/ui/state/CatalogViewModel**->**(**)**
+HSPLcom/chuica/catalogo/ui/state/HomeViewModel**->**(**)**
+HSPLcom/chuica/catalogo/ui/state/ProductsViewModel**->**(**)**
+HSPLcom/chuica/catalogo/ui/navigation/ChuicaAppKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/navigation/Destination**->**(**)**
+HSPLcom/chuica/catalogo/ui/navigation/BottomSection**->**(**)**
+HSPLcom/chuica/catalogo/ui/screens/HomeScreenKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/screens/ProductsScreenKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/screens/FavoritesScreenKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/screens/ProductDetailScreenKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/screens/BrowseScreensKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/screens/PdfCatalogScreenKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/pdf/BrandCatalogPdf**->**(**)**
+HSPLcom/chuica/catalogo/ui/pdf/PdfShare**->**(**)**
+HSPLcom/chuica/catalogo/ui/components/PrimitivesKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/components/TilesKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/components/ProductCardKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/components/BannerKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/components/FloatingBottomBarKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/components/BottomBarItem**->**(**)**
+HSPLcom/chuica/catalogo/ui/theme/ThemeKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/theme/TypeKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/theme/ColorKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/theme/ShapeKt**->**(**)**
+HSPLcom/chuica/catalogo/ui/icons/ChuicaIcons**->**(**)**
+HSPLcom/chuica/catalogo/data/favorites/FavoritesStore**->**(**)**
+HSPLcom/chuica/catalogo/data/favorites/FavoritesStoreKt**->**(**)**
+HSPLcom/chuica/catalogo/data/model/**->**(**)**

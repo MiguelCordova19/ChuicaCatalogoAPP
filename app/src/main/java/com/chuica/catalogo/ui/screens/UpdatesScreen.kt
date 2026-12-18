@@ -17,12 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.chuica.catalogo.ui.theme.CardBorder
+import com.chuica.catalogo.ui.icons.ChuicaIcons
 import com.chuica.catalogo.ui.theme.OceanSoft
 import com.chuica.catalogo.ui.theme.OceanWater
 import com.chuica.catalogo.ui.theme.OilerNavy
@@ -68,7 +63,7 @@ fun UpdatesScreen(
             val label = "Hoy, " +
                 SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             onSynced(label)
-            resultMessage = "3 productos actualizados · 1 imagen nueva · sin eliminar"
+            resultMessage = "Conexión correcta · el catálogo se carga en vivo desde Supabase"
             syncing = false
         }
     }
@@ -83,7 +78,7 @@ fun UpdatesScreen(
             if (canGoBack) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.Rounded.ArrowBack,
+                        imageVector = ChuicaIcons.ArrowBack,
                         contentDescription = "Volver",
                         tint = OilerNavy,
                     )
@@ -97,7 +92,7 @@ fun UpdatesScreen(
                     color = OilerNavy,
                 )
                 Text(
-                    text = "Descarga los cambios del catálogo",
+                    text = "Estado de la conexión con el catálogo",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                 )
@@ -122,7 +117,7 @@ fun UpdatesScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = ChuicaIcons.CheckCircle,
                         contentDescription = null,
                         tint = SuccessGreen,
                         modifier = Modifier.size(26.dp),
@@ -131,12 +126,12 @@ fun UpdatesScreen(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (syncing) "Buscando cambios..." else "Catálogo al día",
+                        text = if (syncing) "Comprobando conexión..." else "Catálogo en línea",
                         style = MaterialTheme.typography.titleLarge,
                         color = OilerNavy,
                     )
                     Text(
-                        text = "Última sincronización: $lastSyncLabel",
+                        text = "Datos servidos por Supabase · $lastSyncLabel",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
                     )
@@ -163,7 +158,7 @@ fun UpdatesScreen(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.Sync,
+                        imageVector = ChuicaIcons.Sync,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(19.dp),
@@ -171,7 +166,7 @@ fun UpdatesScreen(
                 }
                 Spacer(Modifier.width(9.dp))
                 Text(
-                    text = if (syncing) "Descargando cambios" else "Buscar actualizaciones",
+                    text = if (syncing) "Comprobando..." else "Comprobar conexión",
                     style = MaterialTheme.typography.labelLarge,
                     color = if (syncing) OilerNavy else Color.White,
                 )
@@ -188,7 +183,7 @@ fun UpdatesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
+                        imageVector = ChuicaIcons.Refresh,
                         contentDescription = null,
                         tint = SuccessGreen,
                         modifier = Modifier.size(18.dp),
@@ -220,15 +215,15 @@ fun UpdatesScreen(
             Spacer(Modifier.height(12.dp))
             StepRow(
                 number = "1",
-                text = "Al empezar la jornada, toca “Buscar actualizaciones” con la tablet conectada.",
+                text = "La app sincroniza el catálogo automáticamente cada 30 segundos y al volver a ella.",
             )
             StepRow(
                 number = "2",
-                text = "Solo se descarga lo que cambió: nombres, precios, fotos o disponibilidad.",
+                text = "Los dulces se cargan por páginas de 20 a medida que bajas en la lista.",
             )
             StepRow(
                 number = "3",
-                text = "Después puedes seguir consultando el catálogo aunque no haya internet.",
+                text = "Sin internet se usa la copia local del catálogo y las fotos ya descargadas.",
             )
         }
 
@@ -250,7 +245,7 @@ fun UpdatesScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.CloudOff,
+                    imageVector = ChuicaIcons.CloudOff,
                     contentDescription = null,
                     tint = OilerNavy,
                     modifier = Modifier.size(21.dp),
@@ -258,8 +253,8 @@ fun UpdatesScreen(
             }
             Spacer(Modifier.width(12.dp))
             Text(
-                text = "Sin conexión el catálogo sigue funcionando con la última " +
-                    "información descargada.",
+                text = "Sin conexión la app sigue funcionando con la copia local del " +
+                    "catálogo y las imágenes guardadas.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
             )

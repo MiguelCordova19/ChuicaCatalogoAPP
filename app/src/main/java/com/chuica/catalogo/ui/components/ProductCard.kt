@@ -23,13 +23,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.chuica.catalogo.data.model.Brand
 import com.chuica.catalogo.data.model.Category
 import com.chuica.catalogo.data.model.Product
@@ -58,6 +61,7 @@ fun ProductCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val formattedPrice = remember(product.price) { formatPrice(product.price) }
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -99,6 +103,18 @@ fun ProductCard(
                         .align(Alignment.Center)
                         .size(44.dp),
                 )
+
+                // Foto real del producto (Supabase Storage). Mientras carga o si
+                // el dulce aún no tiene foto, se ve el fondo con el icono.
+                val imageUrl = product.coverImageUrl
+                if (!imageUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = imageUrl,
+                        contentDescription = product.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
 
                 if (!product.inStock) {
                     Box(
@@ -178,7 +194,7 @@ fun ProductCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = formatPrice(product.price),
+                        text = formattedPrice,
                         style = MaterialTheme.typography.titleMedium,
                         color = if (product.inStock) SunsetOrange else StockGray,
                         maxLines = 1,
