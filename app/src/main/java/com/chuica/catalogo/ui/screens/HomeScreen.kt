@@ -38,7 +38,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chuica.catalogo.data.favorites.FavoritesStore
 import com.chuica.catalogo.data.favorites.rememberFavorite
-import com.chuica.catalogo.data.model.Product
 import com.chuica.catalogo.data.repository.CatalogMeta
 import com.chuica.catalogo.data.repository.CatalogRepository
 import com.chuica.catalogo.ui.components.AdaptiveGrid
@@ -78,7 +77,7 @@ fun HomeScreen(
     onOpenCategory: (String) -> Unit,
     onOpenType: (String) -> Unit,
     onOpenBrand: (String) -> Unit,
-    onOpenProduct: (Product) -> Unit,
+    onOpenProduct: (ProductViewer) -> Unit,
     onSeeAllCategories: () -> Unit,
     onSeeAllTypes: () -> Unit,
     onSeeAllBrands: () -> Unit,
@@ -265,7 +264,14 @@ fun HomeScreen(
                                         brand = brand,
                                         isFavorite = isFavorite,
                                         onToggleFavorite = { favorites.toggle(product.id) },
-                                        onClick = { onOpenProduct(product) },
+                                        onClick = {
+                                            onOpenProduct(
+                                                ProductViewer(
+                                                    initialProducts = state.data,
+                                                    initialIndex = state.data.indexOf(product),
+                                                )
+                                            )
+                                        },
                                     )
                                 }
                             }

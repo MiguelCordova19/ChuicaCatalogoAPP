@@ -50,7 +50,6 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.chuica.catalogo.data.favorites.FavoritesStore
 import com.chuica.catalogo.data.favorites.rememberFavorite
-import com.chuica.catalogo.data.model.Product
 import com.chuica.catalogo.data.model.ProductFilter
 import com.chuica.catalogo.data.model.ProductSort
 import com.chuica.catalogo.data.repository.CatalogMeta
@@ -109,7 +108,7 @@ fun ProductsScreen(
     dataVersion: Int,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    onOpenProduct: (Product) -> Unit,
+    onOpenProduct: (ProductViewer) -> Unit,
     canGoBack: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -381,7 +380,31 @@ fun ProductsScreen(
                             brand = productBrand,
                             isFavorite = isFavorite,
                             onToggleFavorite = { favorites.toggle(product.id) },
-                            onClick = { onOpenProduct(product) },
+                            onClick = {
+                                // El detalle recorre los productos ya cargados
+                                // en la grilla y sigue pidiendo páginas al
+                                // acercarse al final.
+                                val loaded = results.itemSnapshotList.items
+                                val start = loaded.indexOfFirst { it.id == product.id }
+                                    .takeIf { it >= 0 } ?: index
+                                val viewerFilter = effectiveFilter.copy(
+                                    onlyIds = if (effectiveFilter.onlyFavorites) {
+                                        favorites.ids.value
+                                    } else {
+                                        null
+                                    },
+                                )
+                                onOpenProduct(
+                                    ProductViewer(
+                                        initialProducts = loaded,
+                                        initialIndex = start,
+                                        initialTotal = totalProducts ?: loaded.size,
+                                        fetchNextPage = { offset, limit ->
+                                            repository.productsPage(viewerFilter, limit, offset)
+                                        },
+                                    )
+                                )
+                            },
                         )
                     }
                 }

@@ -32,8 +32,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,19 +66,28 @@ import com.chuica.catalogo.ui.theme.Mango
 import com.chuica.catalogo.ui.theme.OilerNavy
 import com.chuica.catalogo.ui.theme.StockGray
 import com.chuica.catalogo.ui.theme.SuccessGreen
+import com.chuica.catalogo.ui.state.ProductsViewModel
 import com.chuica.catalogo.ui.theme.SunsetOrange
 import com.chuica.catalogo.ui.theme.TextMuted
+
+/** Cuántos productos antes del final de lo cargado se pide la siguiente página. */
+private const val LOAD_MORE_THRESHOLD = 3
 
 /**
  * Detalle del producto a pantalla completa: imagen grande sin recortar (con
  * galería deslizable si hay varias fotos) e información clara debajo.
+ *
+ * El detalle permite deslizar horizontalmente entre los productos del listado
+ * desde el que se abrió ([viewer]): primero se recorren las fotos del producto
+ * actual y, al llegar al borde de la galería, se pasa al producto anterior o
+ * siguiente.
  *
  * En pantallas anchas (tablet en horizontal) la imagen va a la izquierda y la
  * información a la derecha.
  */
 @Composable
 fun ProductDetailScreen(
-    product: Product,
+    viewer: ProductViewer,
     meta: CatalogMeta,
     favorites: FavoritesStore,
     onOpenCategory: (String) -> Unit,
@@ -85,76 +96,128 @@ fun ProductDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val category = meta.category(product.categoryId) ?: return
-    val type = meta.type(product.typeId) ?: return
-    val brand = meta.brand(product.brandId) ?: return
-    val isFavorite by favorites.rememberFavorite(product.id)
+    val products = viewer.products
+    val pagerState = rememberPagerState(
+        initialPage = viewer.initialPage,
+        pageCount = { products.size },
+    )
+    val scope = rememberCoroutineScope()
+
+    // Al acercarse al final de lo ya cargado (lista paginada), pide más.
+    LaunchedEffect(pagerState.currentPage, products.size) {
+        if (pagerState.currentPage >= products.size - LOAD_MORE_THRESHOLD) {
+            viewer.loadMore(scope, ProductsViewModel.PAGE_SIZE)
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
         color = AppBackground,
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
-            val wide = maxWidth >= 840.dp
-            if (wide) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    ProductGallery(
-                        product = product,
-                        category = category,
-                        isFavorite = isFavorite,
-                        onBack = onBack,
-                        onToggleFavorite = { favorites.toggle(product.id) },
-                        wide = true,
-                        modifier = Modifier
-                            .weight(1.05f)
-                            .fillMaxHeight(),
-                    )
-                    ProductInfo(
-                        product = product,
-                        category = category,
-                        type = type,
-                        brand = brand,
-                        onOpenCategory = onOpenCategory,
-                        onOpenType = onOpenType,
-                        onOpenBrand = onOpenBrand,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                    )
-                }
-            } else {
-                val galleryHeight = (maxHeight * 0.5f).coerceIn(300.dp, 560.dp)
-                Column(
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            key = { index -> products.getOrNull(index)?.id ?: index },
+            beyondViewportPageCount = 1,
+        ) { page ->
+            val product = products.getOrNull(page) ?: return@HorizontalPager
+            ProductDetailPage(
+                product = product,
+                positionLabel = if (viewer.total > 1) {
+                    "Producto ${page + 1}/${viewer.total}"
+                } else {
+                    null
+                },
+                meta = meta,
+                favorites = favorites,
+                onOpenCategory = onOpenCategory,
+                onOpenType = onOpenType,
+                onOpenBrand = onOpenBrand,
+                onBack = onBack,
+            )
+        }
+    }
+}
+
+/** Contenido de un producto dentro del deslizador horizontal del detalle. */
+@Composable
+private fun ProductDetailPage(
+    product: Product,
+    positionLabel: String?,
+    meta: CatalogMeta,
+    favorites: FavoritesStore,
+    onOpenCategory: (String) -> Unit,
+    onOpenType: (String) -> Unit,
+    onOpenBrand: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val category = meta.category(product.categoryId) ?: return
+    val type = meta.type(product.typeId) ?: return
+    val brand = meta.brand(product.brandId) ?: return
+    val isFavorite by favorites.rememberFavorite(product.id)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        val wide = maxWidth >= 840.dp
+        if (wide) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                ProductGallery(
+                    product = product,
+                    category = category,
+                    positionLabel = positionLabel,
+                    isFavorite = isFavorite,
+                    onBack = onBack,
+                    onToggleFavorite = { favorites.toggle(product.id) },
+                    wide = true,
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1.05f)
+                        .fillMaxHeight(),
+                )
+                ProductInfo(
+                    product = product,
+                    category = category,
+                    type = type,
+                    brand = brand,
+                    onOpenCategory = onOpenCategory,
+                    onOpenType = onOpenType,
+                    onOpenBrand = onOpenBrand,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                         .verticalScroll(rememberScrollState()),
-                ) {
-                    ProductGallery(
-                        product = product,
-                        category = category,
-                        isFavorite = isFavorite,
-                        onBack = onBack,
-                        onToggleFavorite = { favorites.toggle(product.id) },
-                        wide = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(galleryHeight),
-                    )
-                    ProductInfo(
-                        product = product,
-                        category = category,
-                        type = type,
-                        brand = brand,
-                        onOpenCategory = onOpenCategory,
-                        onOpenType = onOpenType,
-                        onOpenBrand = onOpenBrand,
-                    )
-                }
+                )
+            }
+        } else {
+            val galleryHeight = (maxHeight * 0.5f).coerceIn(300.dp, 560.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                ProductGallery(
+                    product = product,
+                    category = category,
+                    positionLabel = positionLabel,
+                    isFavorite = isFavorite,
+                    onBack = onBack,
+                    onToggleFavorite = { favorites.toggle(product.id) },
+                    wide = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(galleryHeight),
+                )
+                ProductInfo(
+                    product = product,
+                    category = category,
+                    type = type,
+                    brand = brand,
+                    onOpenCategory = onOpenCategory,
+                    onOpenType = onOpenType,
+                    onOpenBrand = onOpenBrand,
+                )
             }
         }
     }
@@ -164,6 +227,7 @@ fun ProductDetailScreen(
 private fun ProductGallery(
     product: Product,
     category: Category,
+    positionLabel: String?,
     isFavorite: Boolean,
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -200,9 +264,12 @@ private fun ProductGallery(
         } else {
             // La foto se ve completa (ContentScale.Fit, sin recortes) y se
             // desliza horizontalmente para ver las demás fotos del dulce.
+            // Al llegar al borde, el deslizamiento pasa al pager de productos
+            // del detalle. Con una sola foto no intercepta el gesto.
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.matchParentSize(),
+                userScrollEnabled = images.size > 1,
             ) { page ->
                 AsyncImage(
                     model = images[page],
@@ -240,22 +307,32 @@ private fun ProductGallery(
                 .padding(12.dp),
         )
 
-        if (images.size > 1) {
+        // Indicador superior: posición del producto en el listado y, si hay
+        // varias fotos, cuál se está viendo.
+        val counterLabel = buildList {
+            if (!positionLabel.isNullOrBlank()) add(positionLabel)
+            if (images.size > 1) add("Foto ${pagerState.currentPage + 1}/${images.size}")
+        }.joinToString(" · ")
+        if (counterLabel.isNotEmpty()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 18.dp)
+                    .padding(top = 18.dp, start = 64.dp, end = 64.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.92f))
                     .padding(horizontal = 12.dp, vertical = 5.dp),
             ) {
                 Text(
-                    text = "${pagerState.currentPage + 1} / ${images.size}",
+                    text = counterLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = OilerNavy,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
 
+        if (images.size > 1) {
             if (images.size <= 10) {
                 Row(
                     modifier = Modifier

@@ -44,7 +44,7 @@ fun FavoritesScreen(
     dataVersion: Int,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    onOpenProduct: (Product) -> Unit,
+    onOpenProduct: (ProductViewer) -> Unit,
     onExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -165,7 +165,14 @@ fun FavoritesScreen(
                                     brand = brand,
                                     isFavorite = true,
                                     onToggleFavorite = { favorites.toggle(product.id) },
-                                    onClick = { onOpenProduct(product) },
+                                    onClick = {
+                                        onOpenProduct(
+                                            ProductViewer(
+                                                initialProducts = current.data,
+                                                initialIndex = current.data.indexOf(product),
+                                            )
+                                        )
+                                    },
                                 )
                             }
                         }

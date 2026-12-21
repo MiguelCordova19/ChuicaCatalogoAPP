@@ -29,7 +29,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chuica.catalogo.data.AppContainer
 import com.chuica.catalogo.data.favorites.FavoritesStore
-import com.chuica.catalogo.data.model.Product
 import com.chuica.catalogo.data.model.ProductFilter
 import com.chuica.catalogo.ui.components.BottomBarItem
 import com.chuica.catalogo.ui.components.ErrorState
@@ -44,6 +43,7 @@ import com.chuica.catalogo.ui.screens.HomeScreen
 import com.chuica.catalogo.ui.screens.PdfCatalogScreen
 import com.chuica.catalogo.ui.screens.ProductDetailScreen
 import com.chuica.catalogo.ui.screens.ProductFilterRequest
+import com.chuica.catalogo.ui.screens.ProductViewer
 import com.chuica.catalogo.ui.screens.ProductsScreen
 import com.chuica.catalogo.ui.screens.UpdatesScreen
 import com.chuica.catalogo.ui.state.CatalogViewModel
@@ -115,7 +115,9 @@ fun ChuicaApp(container: AppContainer) {
         mutableStateOf(ProductFilterRequest(0L, ProductFilter()))
     }
     var lastSyncLabel by rememberSaveable { mutableStateOf("Hoy, 08:12") }
-    var selectedProduct by remember { mutableStateOf<Product?>(null) }
+    // Sesión del detalle: lista ordenada del listado de origen y posición del
+    // producto tocado, para poder deslizar entre productos.
+    var productViewer by remember { mutableStateOf<ProductViewer?>(null) }
 
     val current = backStack.last()
 
@@ -142,12 +144,12 @@ fun ChuicaApp(container: AppContainer) {
         backStack.add(destination)
     }
 
-    BackHandler(enabled = backStack.size > 1 && selectedProduct == null) { goBack() }
+    BackHandler(enabled = backStack.size > 1 && productViewer == null) { goBack() }
     // Con el detalle abierto, el botón Atrás del sistema vuelve a la pantalla anterior.
-    BackHandler(enabled = selectedProduct != null) { selectedProduct = null }
+    BackHandler(enabled = productViewer != null) { productViewer = null }
 
     val readyMeta = (metaState as? UiLoad.Ready)?.data
-    val detailProduct = selectedProduct
+    val viewer = productViewer
 
     Box(modifier = Modifier.fillMaxSize()) {
         // La navegación principal sigue montada debajo del detalle para no
@@ -159,7 +161,7 @@ fun ChuicaApp(container: AppContainer) {
                 // Con el detalle abierto, la pantalla de abajo queda tapada:
                 // se oculta también para lectores de pantalla / accesibilidad.
                 .then(
-                    if (detailProduct != null) Modifier.clearAndSetSemantics { }
+                    if (viewer != null) Modifier.clearAndSetSemantics { }
                     else Modifier
                 ),
             containerColor = AppBackground,
@@ -203,7 +205,7 @@ fun ChuicaApp(container: AppContainer) {
                                 onOpenCategory = { openProducts(ProductFilter(categoryId = it)) },
                                 onOpenType = { openProducts(ProductFilter(typeId = it)) },
                                 onOpenBrand = { openProducts(ProductFilter(brandId = it)) },
-                                onOpenProduct = { selectedProduct = it },
+                                onOpenProduct = { productViewer = it },
                                 onSeeAllCategories = { navigateTo(Destination.Categories) },
                                 onSeeAllTypes = { navigateTo(Destination.Types) },
                                 onSeeAllBrands = { navigateTo(Destination.Brands) },
@@ -218,7 +220,7 @@ fun ChuicaApp(container: AppContainer) {
                                     dataVersion = dataVersion,
                                     isRefreshing = catalogRefreshing,
                                     onRefresh = catalogViewModel::refresh,
-                                    onOpenProduct = { selectedProduct = it },
+                                    onOpenProduct = { productViewer = it },
                                     canGoBack = backStack.size > 1,
                                     onBack = { goBack() },
                                 )
@@ -252,7 +254,7 @@ fun ChuicaApp(container: AppContainer) {
                                 dataVersion = dataVersion,
                                 isRefreshing = catalogRefreshing,
                                 onRefresh = catalogViewModel::refresh,
-                                onOpenProduct = { selectedProduct = it },
+                                onOpenProduct = { productViewer = it },
                                 onExplore = { openProducts(ProductFilter()) },
                             )
 
@@ -274,25 +276,28 @@ fun ChuicaApp(container: AppContainer) {
         }
 
         // Detalle del producto a pantalla completa, encima de todo (sin barra inferior).
-        if (detailProduct != null && readyMeta != null) {
-            ProductDetailScreen(
-                product = detailProduct,
-                meta = readyMeta,
-                favorites = favorites,
-                onOpenCategory = { categoryId ->
-                    selectedProduct = null
-                    openProducts(ProductFilter(categoryId = categoryId))
-                },
-                onOpenType = { typeId ->
-                    selectedProduct = null
-                    openProducts(ProductFilter(typeId = typeId))
-                },
-                onOpenBrand = { brandId ->
-                    selectedProduct = null
-                    openProducts(ProductFilter(brandId = brandId))
-                },
-                onBack = { selectedProduct = null },
-            )
+        if (viewer != null && readyMeta != null) {
+            // Cada sesión nueva (producto tocado en otro listado) reinicia el pager.
+            key(viewer) {
+                ProductDetailScreen(
+                    viewer = viewer,
+                    meta = readyMeta,
+                    favorites = favorites,
+                    onOpenCategory = { categoryId ->
+                        productViewer = null
+                        openProducts(ProductFilter(categoryId = categoryId))
+                    },
+                    onOpenType = { typeId ->
+                        productViewer = null
+                        openProducts(ProductFilter(typeId = typeId))
+                    },
+                    onOpenBrand = { brandId ->
+                        productViewer = null
+                        openProducts(ProductFilter(brandId = brandId))
+                    },
+                    onBack = { productViewer = null },
+                )
+            }
         }
     }
 }
