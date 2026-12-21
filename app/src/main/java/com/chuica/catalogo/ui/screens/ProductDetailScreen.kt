@@ -2,6 +2,7 @@ package com.chuica.catalogo.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,8 +35,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +59,9 @@ import com.chuica.catalogo.data.repository.CatalogMeta
 import com.chuica.catalogo.ui.components.BadgePill
 import com.chuica.catalogo.ui.components.BrandLogoBadge
 import com.chuica.catalogo.ui.components.FavoriteHeart
+import com.chuica.catalogo.ui.components.ImageZoomDialog
 import com.chuica.catalogo.ui.components.QuickChip
+import com.chuica.catalogo.ui.components.WholesalePriceReveal
 import com.chuica.catalogo.ui.components.categoryIcon
 import com.chuica.catalogo.ui.components.formatPrice
 import com.chuica.catalogo.ui.icons.ChuicaIcons
@@ -155,6 +160,7 @@ private fun ProductDetailPage(
     val type = meta.type(product.typeId) ?: return
     val brand = meta.brand(product.brandId) ?: return
     val isFavorite by favorites.rememberFavorite(product.id)
+    var zoomImageUrl by remember(product.id) { mutableStateOf<String?>(null) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -171,6 +177,7 @@ private fun ProductDetailPage(
                     isFavorite = isFavorite,
                     onBack = onBack,
                     onToggleFavorite = { favorites.toggle(product.id) },
+                    onImageClick = { zoomImageUrl = it },
                     wide = true,
                     modifier = Modifier
                         .weight(1.05f)
@@ -204,6 +211,7 @@ private fun ProductDetailPage(
                     isFavorite = isFavorite,
                     onBack = onBack,
                     onToggleFavorite = { favorites.toggle(product.id) },
+                    onImageClick = { zoomImageUrl = it },
                     wide = false,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -221,6 +229,14 @@ private fun ProductDetailPage(
             }
         }
     }
+
+    zoomImageUrl?.let { url ->
+        ImageZoomDialog(
+            imageUrl = url,
+            title = product.name,
+            onDismiss = { zoomImageUrl = null },
+        )
+    }
 }
 
 @Composable
@@ -231,6 +247,7 @@ private fun ProductGallery(
     isFavorite: Boolean,
     onBack: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onImageClick: (String) -> Unit,
     wide: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -277,7 +294,8 @@ private fun ProductGallery(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 20.dp, end = 20.dp, top = 66.dp, bottom = 44.dp),
+                        .padding(start = 20.dp, end = 20.dp, top = 66.dp, bottom = 44.dp)
+                        .clickable { onImageClick(images[page]) },
                 )
             }
         }
@@ -354,6 +372,33 @@ private fun ProductGallery(
                 }
             }
         }
+
+        if (images.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = 12.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.94f))
+                    .clickable { images.getOrNull(pagerState.currentPage)?.let(onImageClick) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = ChuicaIcons.ZoomIn,
+                    contentDescription = null,
+                    tint = OilerNavy,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "Ampliar",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OilerNavy,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -428,10 +473,24 @@ private fun ProductInfo(
         Spacer(Modifier.height(8.dp))
 
         Text(
+            text = "PRECIO HORIZONTAL",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
             text = formatPrice(product.price),
             style = MaterialTheme.typography.headlineMedium,
             color = if (product.inStock) SunsetOrange else StockGray,
         )
+
+        if (product.wholesalePrice != null) {
+            Spacer(Modifier.height(4.dp))
+            WholesalePriceReveal(
+                productKey = product.id,
+                wholesalePrice = product.wholesalePrice,
+            )
+        }
 
         if (!product.inStock) {
             Spacer(Modifier.height(6.dp))

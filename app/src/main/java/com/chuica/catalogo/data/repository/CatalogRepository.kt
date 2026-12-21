@@ -112,7 +112,8 @@ class CatalogRepository(
     private suspend fun loadCachedMeta(): CatalogMeta? {
         val cached = cache.loadMeta() ?: return null
         return try {
-            val counts = cached.countsJson?.let { parseCounts(it) }
+            val storedCounts = cached.countsJson?.let { parseCounts(it) }
+            val activeCounts = cache.countInStockProducts()
             CatalogMeta(
                 categories = parseArray(cached.categoriesJson, ::parseCategory),
                 types = parseArray(cached.typesJson, ::parseCandyType),
@@ -121,9 +122,9 @@ class CatalogRepository(
                     ?.let { parseArray(it, ::parseBanner) }
                     ?.ifEmpty { null }
                     ?: defaultBanners,
-                categoryCounts = counts?.categories ?: emptyMap(),
-                typeCounts = counts?.types ?: emptyMap(),
-                brandCounts = counts?.brands ?: emptyMap(),
+                categoryCounts = activeCounts?.categories ?: storedCounts?.categories ?: emptyMap(),
+                typeCounts = activeCounts?.types ?: storedCounts?.types ?: emptyMap(),
+                brandCounts = activeCounts?.brands ?: storedCounts?.brands ?: emptyMap(),
             )
         } catch (_: Exception) {
             null
@@ -282,7 +283,20 @@ class CatalogRepository(
             // Se actualizaron los metadatos pero no se pudo completar la parte
             // de productos: se conserva lo que ya había en la caché.
         }
-        return meta
+        // Los contadores se calculan con la caché local usando solo productos
+        // disponibles, para que no incluyan los marcados como agotados.
+        val activeCounts = cache.countInStockProducts()
+        val synced = if (activeCounts != null) {
+            meta.copy(
+                categoryCounts = activeCounts.categories,
+                typeCounts = activeCounts.types,
+                brandCounts = activeCounts.brands,
+            )
+        } else {
+            meta
+        }
+        cachedMeta = synced
+        return synced
     }
 
     private suspend fun fetchProductsUpdatedSince(since: String): List<JSONObject> {
@@ -439,6 +453,7 @@ class CatalogRepository(
                 query = listOf(
                     "select" to "*",
                     "id" to "in.(${ids.joinToString(",") { sanitizeId(it) }})",
+                    "in_stock" to "eq.true",
                     "order" to "name.asc",
                     "limit" to ids.size.toString(),
                 ),
@@ -449,7 +464,7 @@ class CatalogRepository(
             throw e
         } catch (e: Exception) {
             val cached = readCachedProducts() ?: throw e
-            cached.filter { it.id in ids }.sortedBy { it.name.lowercase() }
+            cached.filter { it.id in ids && it.inStock }.sortedBy { it.name.lowercase() }
         }
     }
 
@@ -516,6 +531,7 @@ class CatalogRepository(
     ): List<Product> {
         val q = filter.query.trim().lowercase()
         val filtered = products.filter { product ->
+            if (!product.inStock) return@filter false
             val matchesQuery = q.isEmpty() ||
                 product.name.lowercase().contains(q) ||
                 product.description.lowercase().contains(q) ||
@@ -569,6 +585,8 @@ class CatalogRepository(
         val sortByBrand = filter.sort == ProductSort.BRAND
         add("select" to if (sortByBrand) "*,brand:brands(name)" else "*")
         add("order" to orderClause(filter.sort))
+        // Los productos agotados (in_stock = false) no se muestran en la app.
+        add("in_stock" to "eq.true")
         filter.categoryId?.let { add("category_id" to "eq.${sanitizeId(it)}") }
         filter.typeId?.let { add("type_id" to "eq.${sanitizeId(it)}") }
         filter.brandId?.let { add("brand_id" to "eq.${sanitizeId(it)}") }
@@ -695,6 +713,7 @@ class CatalogRepository(
             categoryId = obj.getString("category_id"),
             typeId = obj.nullableString("type_id").orEmpty(),
             brandId = obj.getString("brand_id"),
+            wholesalePrice = parseOptionalPrice(obj, "wholesale_price"),
             inStock = obj.optBoolean("in_stock", true),
             badge = parseBadge(obj.nullableString("badge")),
             imageUrls = parseImageUrls(obj),
@@ -723,6 +742,13 @@ class CatalogRepository(
 
     private fun parseBadge(value: String?): ProductBadge? =
         value?.let { raw -> ProductBadge.entries.firstOrNull { it.name == raw.trim().uppercase() } }
+
+    /** Lee un precio opcional; devuelve null si no existe, es inválido o es negativo. */
+    private fun parseOptionalPrice(obj: JSONObject, name: String): Double? {
+        if (!obj.has(name) || obj.isNull(name)) return null
+        val value = obj.optDouble(name, Double.NaN)
+        return value.takeIf { it.isFinite() && it >= 0.0 }
+    }
 
     private fun JSONObject.nullableString(name: String): String? {
         if (!has(name) || isNull(name)) return null

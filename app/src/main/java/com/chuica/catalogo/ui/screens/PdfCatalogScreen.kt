@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.chuica.catalogo.data.model.Brand
 import com.chuica.catalogo.data.repository.CatalogMeta
@@ -72,7 +69,6 @@ fun PdfCatalogScreen(
     val scope = rememberCoroutineScope()
 
     var selectedBrandId by rememberSaveable { mutableStateOf<String?>(null) }
-    var includeOutOfStock by rememberSaveable { mutableStateOf(true) }
     var menuExpanded by remember { mutableStateOf(false) }
     var generating by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -87,18 +83,9 @@ fun PdfCatalogScreen(
         error = null
         scope.launch {
             try {
-                val allProducts = repository.allProductsOfBrand(brand.id)
-                val products = if (includeOutOfStock) {
-                    allProducts
-                } else {
-                    allProducts.filter { it.inStock }
-                }
+                val products = repository.allProductsOfBrand(brand.id).filter { it.inStock }
                 if (products.isEmpty()) {
-                    error = if (allProducts.isEmpty()) {
-                        "La marca ${brand.name} aún no tiene dulces en el catálogo."
-                    } else {
-                        "No hay dulces disponibles de ${brand.name}. Activa «Incluir agotados» o agrega productos."
-                    }
+                    error = "La marca ${brand.name} no tiene dulces disponibles en el catálogo."
                     return@launch
                 }
 
@@ -264,41 +251,14 @@ fun PdfCatalogScreen(
             )
 
             Text(
-                text = "2 · Opciones",
+                text = "2 · Productos incluidos",
                 style = MaterialTheme.typography.titleMedium,
                 color = OilerNavy,
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { includeOutOfStock = !includeOutOfStock }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = includeOutOfStock,
-                    onCheckedChange = { includeOutOfStock = it },
-                    colors = CheckboxDefaults.colors(checkedColor = SunsetOrange),
-                )
-                Spacer(Modifier.width(6.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "Incluir productos agotados",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = OilerNavy,
-                    )
-                    Text(
-                        text = "Los agotados aparecen en el PDF marcados como «Agotado».",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted,
-                    )
-                }
-            }
-
             Text(
-                text = "Cada dulce incluye: foto, nombre, tipo, precio en soles, estado y descripción.",
+                text = "El PDF incluye únicamente los dulces disponibles (en stock). " +
+                    "Cada dulce incluye: foto, nombre, tipo, precio en soles y descripción.",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted,
             )

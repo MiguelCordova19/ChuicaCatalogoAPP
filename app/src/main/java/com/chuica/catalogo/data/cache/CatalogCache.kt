@@ -7,6 +7,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** Conteo de productos disponibles (en stock) agrupado por entidad. */
+data class CachedProductCounts(
+    val categories: Map<String, Int>,
+    val types: Map<String, Int>,
+    val brands: Map<String, Int>,
+)
+
 /** Metadatos guardados en disco (JSON tal como llegó de Supabase). */
 data class CachedMeta(
     val categoriesJson: String,
@@ -144,6 +151,35 @@ class CatalogCache(context: Context) {
 
     suspend fun productCount(): Int = withContext(Dispatchers.IO) {
         synchronized(lock) { loadLocked().optJSONArray("products")?.length() ?: 0 }
+    }
+
+    /**
+     * Cuenta solo los productos con `in_stock = true` de la caché local, para
+     * que los contadores de categorías, tipos y marcas no incluyan agotados.
+     * Devuelve null si todavía no hay productos guardados.
+     */
+    suspend fun countInStockProducts(): CachedProductCounts? = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            val products = loadLocked().optJSONArray("products") ?: return@synchronized null
+            if (products.length() == 0) return@synchronized null
+            val categories = HashMap<String, Int>()
+            val types = HashMap<String, Int>()
+            val brands = HashMap<String, Int>()
+            for (index in 0 until products.length()) {
+                val obj = products.optJSONObject(index) ?: continue
+                if (!obj.optBoolean("in_stock", true)) continue
+                obj.optString("category_id").takeIf { it.isNotBlank() }?.let {
+                    categories[it] = (categories[it] ?: 0) + 1
+                }
+                obj.optString("type_id").takeIf { it.isNotBlank() }?.let {
+                    types[it] = (types[it] ?: 0) + 1
+                }
+                obj.optString("brand_id").takeIf { it.isNotBlank() }?.let {
+                    brands[it] = (brands[it] ?: 0) + 1
+                }
+            }
+            CachedProductCounts(categories = categories, types = types, brands = brands)
+        }
     }
 
     suspend fun readProductIds(): Set<String> = withContext(Dispatchers.IO) {

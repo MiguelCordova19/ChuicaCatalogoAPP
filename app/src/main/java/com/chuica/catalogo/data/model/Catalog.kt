@@ -31,10 +31,13 @@ data class Product(
     val id: String,
     val name: String,
     val description: String,
+    /** Precio horizontal (venta al público). */
     val price: Double,
     val categoryId: String,
     val typeId: String,
     val brandId: String,
+    /** Precio mayorista opcional; solo se muestra si el usuario lo solicita. */
+    val wholesalePrice: Double? = null,
     val inStock: Boolean = true,
     val badge: ProductBadge? = null,
     /** Fotos del dulce en orden. La primera es la portada de las tarjetas. */
