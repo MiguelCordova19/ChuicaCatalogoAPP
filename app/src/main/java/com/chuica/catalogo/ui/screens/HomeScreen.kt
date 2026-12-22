@@ -161,15 +161,15 @@ fun HomeScreen(
                         onAction = onSeeAllCategories,
                     )
                     Spacer(Modifier.height(12.dp))
-                    AdaptiveGrid(
-                        items = meta.categories,
-                        minItemWidth = 150.dp,
-                    ) { category ->
-                        CategoryTile(
-                            category = category,
-                            onClick = { onOpenCategory(category.id) },
-                            productCount = meta.productCount(category.id),
-                        )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(meta.categories, key = { it.id }) { category ->
+                            CategoryTile(
+                                category = category,
+                                onClick = { onOpenCategory(category.id) },
+                                modifier = Modifier.width(170.dp),
+                                productCount = meta.productCount(category.id),
+                            )
+                        }
                     }
                 }
             }

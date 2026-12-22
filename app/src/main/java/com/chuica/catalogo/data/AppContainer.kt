@@ -25,7 +25,11 @@ class AppContainer(context: Context) {
     val catalogRepository: CatalogRepository = CatalogRepository(
         api = supabase,
         cache = catalogCache,
+        isOnline = { NetworkStatus.isOnline(appContext) },
         prefetchImages = { urls -> ImagePrefetcher.prefetch(appContext, urls) },
+        downloadImages = { urls, onProgress ->
+            ImagePrefetcher.download(appContext, urls, onProgress)
+        },
     )
 
     /** Escucha cambios de Supabase en tiempo real (si está disponible). */

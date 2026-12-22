@@ -2,6 +2,7 @@ package com.chuica.catalogo.data.repository
 
 import com.chuica.catalogo.data.cache.CachedMeta
 import com.chuica.catalogo.data.cache.CatalogCache
+import com.chuica.catalogo.data.cache.ImageDownloadStats
 import com.chuica.catalogo.data.model.Brand
 import com.chuica.catalogo.data.model.CandyType
 import com.chuica.catalogo.data.model.CatalogBanner
@@ -12,6 +13,7 @@ import com.chuica.catalogo.data.model.ProductFilter
 import com.chuica.catalogo.data.model.ProductSort
 import com.chuica.catalogo.data.model.defaultBanners
 import com.chuica.catalogo.data.remote.SupabaseRestClient
+import com.chuica.catalogo.data.remote.SupabaseNetworkException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -22,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 
 /**
  * Categorías, tipos de dulce, marcas, banners y contadores de productos: la
@@ -63,19 +66,54 @@ data class ProductPage(
     val total: Int,
 )
 
+/** Etapas de la descarga completa para uso sin conexión (pantalla Actualizaciones). */
+enum class DownloadPhase {
+    CONNECTING,
+    META,
+    PRODUCTS,
+    SAVING,
+    IMAGES,
+}
+
+/** Avance de [CatalogRepository.downloadAllForOffline]. */
+data class DownloadProgress(
+    val phase: DownloadPhase,
+    val current: Int = 0,
+    val total: Int = 0,
+)
+
+/** Resumen de una descarga completa guardada en la tablet. */
+data class DownloadSummary(
+    val categories: Int,
+    val types: Int,
+    val brands: Int,
+    val banners: Int,
+    val products: Int,
+    val imagesTotal: Int,
+    val imagesDownloaded: Int,
+    val imagesFailed: Int,
+)
+
 /**
  * Fuente única de datos del catálogo.
  *
  * - Con internet: lee de Supabase y va guardando todo en [CatalogCache].
  * - Sin internet: usa la caché local (metadatos, productos e imágenes), así
- *   que la app sigue siendo navegable y buscable sin conexión.
+ *   que la app sigue siendo navegable y buscable sin conexión. Detecta la falta
+ *   de conexión con [isOnline] para no perder segundos esperando timeouts.
  */
 class CatalogRepository(
     private val api: SupabaseRestClient,
     private val cache: CatalogCache,
+    private val isOnline: () -> Boolean = { true },
     private val prefetchImages: (List<String>) -> Unit = {},
+    private val downloadImages: suspend (
+        urls: List<String>,
+        onProgress: (processed: Int, total: Int, failed: Int) -> Unit,
+    ) -> ImageDownloadStats = { _, _ -> ImageDownloadStats(0, 0, 0) },
 ) {
     private val metaMutex = Mutex()
+    private val syncMutex = Mutex()
 
     @Volatile
     private var cachedMeta: CatalogMeta? = null
@@ -84,6 +122,8 @@ class CatalogRepository(
 
     /** Total de productos que cumplen el último filtro consultado. */
     val totalProducts: StateFlow<Int?> = _totalProducts.asStateFlow()
+
+    private fun offlineException() = SupabaseNetworkException(IOException("Sin conexión a internet"))
 
     /**
      * Devuelve los metadatos: primero los de memoria, luego los de disco y, si
@@ -132,6 +172,7 @@ class CatalogRepository(
     }
 
     private suspend fun fetchMetaFromNetwork(): CatalogMeta = coroutineScope {
+        if (!isOnline()) throw offlineException()
         val categoriesRequest = async {
             api.get(
                 path = "categories",
@@ -237,7 +278,9 @@ class CatalogRepository(
      * Lanza excepción si no hay conexión con Supabase (para que la UI sepa que
      * sigue sin red).
      */
-    suspend fun syncAll(forceFull: Boolean = false): CatalogMeta {
+    suspend fun syncAll(forceFull: Boolean = false): CatalogMeta = syncMutex.withLock {
+        if (!isOnline()) throw offlineException()
+
         val meta = metaMutex.withLock {
             val fresh = fetchMetaFromNetwork()
             cachedMeta = fresh
@@ -275,8 +318,9 @@ class CatalogRepository(
                 cache.removeProductsNotIn(remoteIds)
             }
 
-            // Solo se precargan las imágenes nuevas o modificadas (y los logos).
-            prefetchImages(collectImageUrls(changedRaw, meta))
+            // Solo se precargan las imágenes nuevas o modificadas (y los logos y
+            // banners). Se hace en segundo plano para no frenar la sincronización.
+            prefetchImages(collectImageUrls(changedRaw, meta).distinct())
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -296,7 +340,76 @@ class CatalogRepository(
             meta
         }
         cachedMeta = synced
-        return synced
+        synced
+    }
+
+    /**
+     * Descarga TODO el catálogo para uso sin conexión y espera a que termine:
+     * metadatos, todos los productos, su guardado en disco y todas las imágenes
+     * (productos, logos de marcas y banners). Informa el avance con [onProgress].
+     *
+     * A diferencia de [syncAll], no se traga los errores: si algo falla (por
+     * ejemplo, se corta el internet) lanza la excepción para que la pantalla de
+     * Actualizaciones muestre que la descarga no se completó.
+     */
+    suspend fun downloadAllForOffline(
+        onProgress: (DownloadProgress) -> Unit,
+    ): DownloadSummary = syncMutex.withLock {
+        onProgress(DownloadProgress(DownloadPhase.CONNECTING))
+        if (!isOnline()) throw offlineException()
+
+        // 1) Metadatos: categorías, tipos, marcas, banners y contadores.
+        onProgress(DownloadProgress(DownloadPhase.META))
+        val meta = metaMutex.withLock {
+            val fresh = fetchMetaFromNetwork()
+            cachedMeta = fresh
+            fresh
+        }
+
+        // 2) Todos los productos, página por página, informando el avance.
+        val raw = fetchAllProductsRaw { downloaded, total ->
+            onProgress(DownloadProgress(DownloadPhase.PRODUCTS, downloaded, total))
+        }
+
+        // 3) Guardar productos y puntos de control en la caché local.
+        onProgress(DownloadProgress(DownloadPhase.SAVING, raw.size, raw.size))
+        val array = JSONArray()
+        raw.forEach { array.put(it) }
+        val now = System.currentTimeMillis()
+        cache.replaceProducts(array.toString())
+        cache.setLastFullSyncAt(now)
+        cache.setLastProductSyncAt(maxUpdatedAt(raw))
+
+        // 4) Imágenes (productos, logos y banners), esperando a que terminen.
+        val urls = collectImageUrls(raw, meta).distinct()
+        onProgress(DownloadProgress(DownloadPhase.IMAGES, 0, urls.size))
+        val stats = downloadImages(urls) { processed, _, _ ->
+            onProgress(DownloadProgress(DownloadPhase.IMAGES, processed, urls.size))
+        }
+
+        // 5) Contadores en memoria a partir de la caché recién guardada.
+        val activeCounts = cache.countInStockProducts()
+        val synced = if (activeCounts != null) {
+            meta.copy(
+                categoryCounts = activeCounts.categories,
+                typeCounts = activeCounts.types,
+                brandCounts = activeCounts.brands,
+            )
+        } else {
+            meta
+        }
+        cachedMeta = synced
+
+        DownloadSummary(
+            categories = meta.categories.size,
+            types = meta.types.size,
+            brands = meta.brands.size,
+            banners = meta.banners.size,
+            products = raw.size,
+            imagesTotal = stats.total,
+            imagesDownloaded = stats.downloaded,
+            imagesFailed = stats.failed,
+        )
     }
 
     private suspend fun fetchProductsUpdatedSince(since: String): List<JSONObject> {
@@ -352,9 +465,12 @@ class CatalogRepository(
     private fun maxUpdatedAt(products: List<JSONObject>): String? =
         products.mapNotNull { it.nullableString("updated_at") }.maxOrNull()
 
-    private suspend fun fetchAllProductsRaw(): List<JSONObject> {
+    private suspend fun fetchAllProductsRaw(
+        onProgress: (downloaded: Int, total: Int) -> Unit = { _, _ -> },
+    ): List<JSONObject> {
         val result = mutableListOf<JSONObject>()
         var offset = 0
+        var knownTotal = 0
         while (true) {
             val response = api.get(
                 path = "products",
@@ -364,13 +480,17 @@ class CatalogRepository(
                     "limit" to SNAPSHOT_PAGE_SIZE.toString(),
                     "offset" to offset.toString(),
                 ),
+                countExact = offset == 0,
             )
             val array = JSONArray(response.body)
             val count = array.length()
+            if (offset == 0) knownTotal = response.totalCount ?: count
             for (index in 0 until count) {
                 result += array.getJSONObject(index)
             }
             offset += count
+            val total = if (knownTotal > 0) knownTotal else offset
+            onProgress(minOf(offset, total), total)
             if (count < SNAPSHOT_PAGE_SIZE) break
         }
         return result
@@ -378,6 +498,9 @@ class CatalogRepository(
 
     /** Productos destacados que muestra la pantalla de inicio. */
     suspend fun popularProducts(limit: Int = 8): List<Product> {
+        if (!isOnline()) {
+            return cachedPopularProducts(limit) ?: throw offlineException()
+        }
         return try {
             val response = api.get(
                 path = "products",
@@ -394,20 +517,27 @@ class CatalogRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val meta = try {
-                meta()
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                throw e
-            }
-            val cached = readCachedProducts() ?: throw e
+            cachedPopularProducts(limit) ?: throw e
+        }
+    }
+
+    /** Destacados desde la caché local; null si todavía no hay productos guardados. */
+    private suspend fun cachedPopularProducts(limit: Int): List<Product>? = try {
+        val meta = meta()
+        val cached = readCachedProducts()
+        if (cached == null) {
+            null
+        } else {
             filterAndSortLocally(
                 cached.filter { it.inStock && it.badge != null },
                 ProductFilter(),
                 meta,
             ).take(limit)
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /**
@@ -425,6 +555,9 @@ class CatalogRepository(
         if (onlyIds != null && onlyIds.isEmpty()) {
             _totalProducts.value = 0
             return ProductPage(items = emptyList(), total = 0)
+        }
+        if (!isOnline()) {
+            return offlineProductPage(filter, limit, offset, meta) ?: throw offlineException()
         }
 
         return try {
@@ -447,6 +580,10 @@ class CatalogRepository(
 
     suspend fun productsByIds(ids: Set<String>): List<Product> {
         if (ids.isEmpty()) return emptyList()
+        if (!isOnline()) {
+            val cached = readCachedProducts() ?: throw offlineException()
+            return cached.filter { it.id in ids && it.inStock }.sortedBy { it.name.lowercase() }
+        }
         return try {
             val response = api.get(
                 path = "products",
@@ -475,6 +612,10 @@ class CatalogRepository(
     suspend fun allProductsOfBrand(brandId: String): List<Product> {
         val meta = meta()
         val filter = ProductFilter(brandId = brandId, sort = ProductSort.NAME)
+        if (!isOnline()) {
+            val cached = readCachedProducts() ?: throw offlineException()
+            return filterAndSortLocally(cached, filter, meta)
+        }
         return try {
             val result = mutableListOf<Product>()
             var offset = 0
@@ -556,6 +697,9 @@ class CatalogRepository(
 
     private fun collectImageUrls(rawProducts: List<JSONObject>, meta: CatalogMeta): List<String> =
         buildList {
+            meta.banners.forEach { banner ->
+                banner.imageUrl?.takeIf { it.isNotBlank() }?.let { add(it) }
+            }
             meta.brands.forEach { brand ->
                 brand.logoUrl?.takeIf { it.isNotBlank() }?.let { add(it) }
             }
@@ -678,10 +822,12 @@ class CatalogRepository(
     private fun parseBanner(obj: JSONObject) = CatalogBanner(
         id = obj.getString("id"),
         tag = obj.nullableString("tag").orEmpty(),
-        title = obj.getString("title"),
+        title = obj.nullableString("title").orEmpty(),
         subtitle = obj.nullableString("subtitle").orEmpty(),
         startColor = parseHexColor(obj.nullableString("start_color"), 0xFFF36B2E),
         endColor = parseHexColor(obj.nullableString("end_color"), 0xFFF59A1E),
+        bannerType = obj.nullableString("banner_type") ?: "text",
+        imageUrl = obj.nullableString("image_url"),
     )
 
     private fun parseCounts(body: String): Counts {

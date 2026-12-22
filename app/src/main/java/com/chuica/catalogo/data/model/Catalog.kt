@@ -55,7 +55,12 @@ data class CatalogBanner(
     val subtitle: String,
     val startColor: Long,
     val endColor: Long,
-)
+    /** "text" (etiqueta, título y subtítulo) o "image" (solo imagen). */
+    val bannerType: String = "text",
+    val imageUrl: String? = null,
+) {
+    val isImage: Boolean get() = bannerType == "image" && !imageUrl.isNullOrBlank()
+}
 
 enum class ProductSort(val label: String) {
     /** Orden predeterminado: por nombre A-Z. */

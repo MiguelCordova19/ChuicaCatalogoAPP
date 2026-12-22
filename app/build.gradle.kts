@@ -45,7 +45,7 @@ android {
         applicationId = "com.chuica.catalogo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
+        versionCode = 6
         versionName = "1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -81,6 +81,12 @@ android {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
+            }
+            // Genera native-debug-symbols.zip para subirlo a Play Console y que
+            // los fallos/ANR dentro de librerias nativas (p. ej. AndroidX) se
+            // vean con nombres legibles en los informes.
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
             }
         }
     }

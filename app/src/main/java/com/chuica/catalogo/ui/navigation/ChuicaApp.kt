@@ -265,7 +265,9 @@ fun ChuicaApp(container: AppContainer) {
 
                             Destination.Updates -> UpdatesScreen(
                                 lastSyncLabel = lastSyncLabel,
+                                repository = repository,
                                 onSynced = { lastSyncLabel = it },
+                                onCatalogDownloaded = catalogViewModel::notifyCatalogChanged,
                                 canGoBack = backStack.size > 1,
                                 onBack = { goBack() },
                             )
